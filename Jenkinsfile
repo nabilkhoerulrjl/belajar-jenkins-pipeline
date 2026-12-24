@@ -20,7 +20,7 @@ pipeline {
             steps {
                 echo '2. Menjalankan proses Test...'
                 // Nanti di percobaan ke-2, hapus tanda // di baris bawah ini:
-                // sh 'exit 1'
+                sh 'exit 1'
             }
             post {
                 failure {
