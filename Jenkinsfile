@@ -39,8 +39,8 @@ pipeline {
         }
 
         stage('Approval Production') {
-            // Sengaja tidak pakai agent biar tidak mengunci executor saat menunggu approval
             when {
+                beforeInput true   // <-- WAJIB! Cek 'when' dulu sebelum nampilin tombol input
                 expression { params.TARGET_ENV == 'production' }
             }
             input {
