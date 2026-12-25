@@ -2,52 +2,57 @@ pipeline {
     agent any
 
     stages {
-        stage('Build') {
+        stage('Basic Steps: Timeout & Retry') {
             steps {
-                echo '1. Menjalankan proses Build...'
-            }
-            post {
-                success {
-                    echo '[POST-STAGE] Stage Build sukses!'
-                }
-                always {
-                    echo '[POST-STAGE] Stage Build selesai (always).'
+                timeout(time: 1, unit: 'MINUTES') {
+                    retry(2) {
+                        echo 'Menjalankan step dengan pengaman timeout & retry...'
+                        sleep time: 2, unit: 'SECONDS'
+                    }
                 }
             }
         }
 
-        stage('Test') {
+        stage('Dir & Utility Steps') {
             steps {
-                echo '2. Menjalankan proses Test...'
-                // Nanti di percobaan ke-2, hapus tanda // di baris bawah ini:
-                sh 'exit 1'
-            }
-            post {
-                failure {
-                    echo '[POST-STAGE] Waduh, Stage Test GAGAL!'
+                // Pindah ke folder 'build-output' (otomatis dibuat kalau belum ada)
+                dir('build-output') {
+                    writeFile file: 'info.txt', text: 'Build sukses dari Jenkins Pipeline!'
+                    sh '''
+                        echo "Lokasi folder saat ini:"
+                        pwd
+                        echo "Isi folder:"
+                        ls -la
+                    '''
                 }
+                // Di luar blok dir, lokasi otomatis balik ke root workspace
+                sh 'pwd'
             }
         }
 
-        stage('Deploy') {
+        stage('Script Step & Capture Output') {
             steps {
-                echo '3. Menjalankan proses Deploy...'
+                script {
+                    // Tangkap output perintah git ke variabel Groovy
+                    def commitHash = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim()
+                    echo "Short Commit Hash: ${commitHash}"
+
+                    // Cek apakah file yang kita bikin di stage sebelumnya ada
+                    if (fileExists('build-output/info.txt')) {
+                        def isiFile = readFile('build-output/info.txt')
+                        echo "File ditemukan! Isinya: ${isiFile}"
+                    } else {
+                        error 'File build-output/info.txt tidak ditemukan!'
+                    }
+                }
             }
         }
     }
 
     post {
         always {
-            echo '[POST-PIPELINE] Pipeline selesai dijalankan.'
-        }
-        success {
-            echo '[POST-PIPELINE] SEMUA SUKSES! Kirim notif hijau.'
-        }
-        failure {
-            echo '[POST-PIPELINE] PIPELINE GAGAL! Kirim alert merah.'
-        }
-        changed {
-            echo '[POST-PIPELINE] STATUS BERUBAH dari build sebelumnya!'
+            echo 'Membersihkan folder build-output...'
+            sh 'rm -rf build-output'
         }
     }
 }
