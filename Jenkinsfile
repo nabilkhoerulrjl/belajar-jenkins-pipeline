@@ -1,64 +1,62 @@
 pipeline {
     agent none
 
-    // Environment level GLOBAL (bisa dipakai semua stage & post)
-    environment {
-        APP_NAME   = 'belajar-nodejs-app'
-        DEPLOY_ENV = 'development'
+    options {
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+        disableConcurrentBuilds()
+        timeout(time: 5, unit: 'MINUTES')
+    }
+
+    parameters {
+        choice(
+            name: 'TARGET_ENV',
+            choices: ['staging', 'production'],
+            description: 'Pilih environment tujuan deploy'
+        )
+        booleanParam(
+            name: 'RUN_TESTS',
+            defaultValue: true,
+            description: 'Centang untuk menjalankan Unit Test'
+        )
     }
 
     stages {
-        stage('Build Info & Global Vars') {
+        stage('Build') {
             agent any
             steps {
-                echo "=== INFO DARI GROOVY ==="
-                echo "Job Name     : ${env.JOB_NAME}"
-                echo "Build Number : ${env.BUILD_NUMBER}"
-                echo "Node Name    : ${env.NODE_NAME}"
-                echo "App Name     : ${APP_NAME}"
-                echo "Deploy Env   : ${DEPLOY_ENV}"
-
-                // Akses langsung dari Bash pakai kutip satu ('...')
-                sh '''
-                    echo "=== INFO DARI BASH (OS ENV) ==="
-                    echo "APP_NAME di Linux    : $APP_NAME"
-                    echo "DEPLOY_ENV di Linux  : $DEPLOY_ENV"
-                    echo "BUILD_NUMBER di Linux: $BUILD_NUMBER"
-                '''
+                echo "Membangun aplikasi untuk environment: ${params.TARGET_ENV}"
             }
         }
 
-        stage('Override Env & Update Description') {
+        stage('Unit Test') {
             agent any
-            // Environment level LOKAL (hanya berlaku di stage ini)
-            environment {
-                DEPLOY_ENV = 'production'  // Menimpa nilai 'development' di atas
-                STAGE_TAG  = "v1.0.${env.BUILD_NUMBER}"
+            when {
+                expression { params.RUN_TESTS == true }
             }
             steps {
-                echo "Deploy Env di stage ini (di-override): ${DEPLOY_ENV}"
-                echo "Tag versi rilis: ${STAGE_TAG}"
-
-                script {
-                    // Ubah deskripsi build biar muncul langsung di sidebar Build History
-                    currentBuild.description = "Release ${STAGE_TAG} ke ${DEPLOY_ENV}"
-                }
+                echo 'Menjalankan Unit Test...'
             }
         }
 
-        stage('Cek Env Setelah Override') {
-            agent any
+        stage('Approval Production') {
+            // Sengaja tidak pakai agent biar tidak mengunci executor saat menunggu approval
+            when {
+                expression { params.TARGET_ENV == 'production' }
+            }
+            input {
+                message 'Yakin mau deploy ke server PRODUCTION?'
+                ok 'Gas Deploy!'
+            }
             steps {
-                // Harusnya balik lagi ke 'development', dan STAGE_TAG sudah tidak ada (null)
-                echo "Deploy Env balik lagi ke global: ${DEPLOY_ENV}"
-                echo "Cek STAGE_TAG di luar stage-nya: ${env.STAGE_TAG}"
+                echo 'Approval diterima oleh manusia!'
             }
         }
-    }
 
-    post {
-        always {
-            echo "Build #${env.BUILD_NUMBER} untuk ${APP_NAME} selesai dalam ${currentBuild.durationString}"
+        stage('Deploy') {
+            agent any
+            steps {
+                echo "Berhasil deploy aplikasi ke server ${params.TARGET_ENV}!"
+            }
         }
     }
 }
