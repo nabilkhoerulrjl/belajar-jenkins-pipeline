@@ -1,61 +1,83 @@
 pipeline {
     agent none
 
-    options {
-        buildDiscarder(logRotator(numToKeepStr: '10'))
-        disableConcurrentBuilds()
-        timeout(time: 5, unit: 'MINUTES')
-    }
-
-    parameters {
-        choice(
-            name: 'TARGET_ENV',
-            choices: ['staging', 'production'],
-            description: 'Pilih environment tujuan deploy'
-        )
-        booleanParam(
-            name: 'RUN_TESTS',
-            defaultValue: true,
-            description: 'Centang untuk menjalankan Unit Test'
-        )
-    }
-
     stages {
-        stage('Build') {
-            agent any
-            steps {
-                echo "Membangun aplikasi untuk environment: ${params.TARGET_ENV}"
+        stage('1. Parallel + Sequential Stages') {
+            failFast true
+            parallel {
+                stage('Jalur Frontend') {
+                    stages {
+                        stage('Build FE') {
+                            agent any
+                            steps {
+                                echo '[FE] Building Frontend...'
+                                sleep 2
+                            }
+                        }
+                        stage('Test FE') {
+                            agent any
+                            steps {
+                                echo '[FE] Testing Frontend...'
+                                sleep 2
+                            }
+                        }
+                    }
+                }
+
+                stage('Jalur Backend') {
+                    stages {
+                        stage('Build BE') {
+                            agent any
+                            steps {
+                                echo '[BE] Building Backend...'
+                                sleep 3
+                            }
+                        }
+                        stage('Test BE') {
+                            agent any
+                            steps {
+                                echo '[BE] Testing Backend...'
+                                sleep 2
+                            }
+                        }
+                    }
+                }
             }
         }
 
-        stage('Unit Test') {
-            agent any
-            when {
-                expression { params.RUN_TESTS == true }
-            }
-            steps {
-                echo 'Menjalankan Unit Test...'
-            }
-        }
-
-        stage('Approval Production') {
-            when {
-                beforeInput true   // <-- WAJIB! Cek 'when' dulu sebelum nampilin tombol input
-                expression { params.TARGET_ENV == 'production' }
-            }
-            input {
-                message 'Yakin mau deploy ke server PRODUCTION?'
-                ok 'Gas Deploy!'
-            }
-            steps {
-                echo 'Approval diterima oleh manusia!'
-            }
-        }
-
-        stage('Deploy') {
-            agent any
-            steps {
-                echo "Berhasil deploy aplikasi ke server ${params.TARGET_ENV}!"
+        stage('2. Matrix Testing') {
+            matrix {
+                axes {
+                    axis {
+                        name 'NODE_VERSION'
+                        values '18', '20'
+                    }
+                    axis {
+                        name 'TARGET_OS'
+                        values 'ubuntu', 'alpine'
+                    }
+                }
+                excludes {
+                    exclude {
+                        axis {
+                            name 'NODE_VERSION'
+                            values '18'
+                        }
+                        axis {
+                            name 'TARGET_OS'
+                            values 'alpine'
+                        }
+                    }
+                }
+                stages {
+                    stage('Test Combination') {
+                        agent any
+                        steps {
+                            echo "Menjalankan test di Node ${NODE_VERSION} - OS ${TARGET_OS}"
+                            sleep 2
+                        }
+                    }
+                }
             }
         }
     }
